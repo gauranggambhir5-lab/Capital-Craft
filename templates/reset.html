@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+
+{% block title %}
+    | Reset Password
+{% endblock %}
+
+{% block main %}
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow border-0">
+                <div class="card-body p-5">
+                    <h2 class="fw-bold mb-1">Reset Password</h2>
+                    <p class="text-muted mb-4">Verify your security answer to set a new password</p>
+
+                    <form action="/reset" method="post">
+                        <div class="mb-3">
+                            <input autocomplete="off" autofocus class="form-control form-control-lg" name="username" placeholder="Username" type="text" required>
+                        </div>
+                        <div class="mb-3">
+                            <input autocomplete="off" class="form-control form-control-lg" name="security_answer" placeholder="Security Answer (Pet's/School's name)" type="text" required>
+                        </div>
+                        <div class="mb-3">
+                            <input class="form-control form-control-lg" name="password" placeholder="New Password" type="password" required>
+                        </div>
+                        <div class="mb-4">
+                            <input class="form-control form-control-lg" name="confirmation" placeholder="Confirm New Password" type="password" required>
+                        </div>
+                        <button class="btn btn-dark btn-lg w-100 mb-3" type="submit">Reset Password</button>
+                    </form>
+
+                    <div class="text-center">
+                        <a href="/login" class="text-muted small">Back to Login</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

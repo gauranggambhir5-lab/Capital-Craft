@@ -1,0 +1,82 @@
+body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: #f8f9fa;
+}
+
+.navbar-brand {
+    letter-spacing: 1.5px;
+    font-size: 1.3rem;
+}
+
+.card {
+    border-radius: 1rem;
+    transition: all 0.25s ease;
+}
+
+.card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08) !important;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #212529;
+    box-shadow: 0 0 0 0.2rem rgba(33, 37, 41, 0.12);
+}
+
+.btn {
+    border-radius: 0.6rem;
+    transition: all 0.2s ease;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+}
+
+/* Smart message boxes */
+.smart-message {
+    border-radius: 1rem;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 2rem;
+    animation: fadeInUp 0.5s ease;
+}
+
+.smart-success {
+    background: linear-gradient(135deg, #d1e7dd, #a3cfbb);
+    border-left: 6px solid #198754;
+}
+
+.smart-warning {
+    background: linear-gradient(135deg, #fff3cd, #ffe69c);
+    border-left: 6px solid #ffc107;
+}
+
+.smart-danger {
+    background: linear-gradient(135deg, #f8d7da, #f1aeb5);
+    border-left: 6px solid #dc3545;
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(15px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.rule-number {
+    width: 36px;
+    height: 36px;
+    background: #212529;
+    color: white;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    margin-right: 12px;
+}
