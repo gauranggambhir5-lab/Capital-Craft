@@ -43,8 +43,17 @@ project/
 ├── app.py
 ├── capital.db
 ├── helpers.py
+├── pytest.ini
+├── requirements-dev.txt
 ├── static/
 │   └── styles.css
+├── tests/
+│   ├── conftest.py
+│   ├── test_auth.py
+│   ├── test_dashboard.py
+│   ├── test_helpers.py
+│   ├── test_transactions.py
+│   └── test_usd.py
 └── templates/
     ├── add.html
     ├── apology.html
@@ -55,3 +64,17 @@ project/
     ├── register.html
     ├── reset.html
     └── rules.html
+```
+
+---
+
+## Running the Tests
+
+The unit tests run against a throwaway SQLite database, so the repository copy of `capital.db` is never touched.
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+`pytest.ini` enables coverage reporting for `app.py` and `helpers.py`.
