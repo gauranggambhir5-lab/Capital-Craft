@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% import "macros.html" as ui with context %}
 
 {% block title %}
     | Money Rules
@@ -33,139 +34,63 @@
     <p class="text-muted mb-5">Practical rules to build real capital</p>
 
 <!-- 1. 50/30/20 -->
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-            <h4 class="fw-bold d-flex align-items-center">
-                <span class="rule-number">1</span> 50/30/20 Rule
-            </h4>
-            <p class="text-muted">Based on your total income of <strong>{{ income | usd }}</strong></p>
+    {% call ui.rule_card(1, "50/30/20 Rule") %}
+        <p class="text-muted">Based on your total income of <strong>{{ income | usd }}</strong></p>
 
-            <div class="row g-3 mt-3">
-                <div class="col-md-4">
-                    <div class="p-3 bg-light rounded-3 text-center">
-                        <div class="text-muted small mb-1">Needs (50%)</div>
-                        <div class="fs-4 fw-bold">{{ needs | usd }}</div>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="p-3 bg-light rounded-3 text-center">
-                        <div class="text-muted small mb-1">Wants (30%)</div>
-                        <div class="fs-4 fw-bold">{{ wants | usd }}</div>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="p-3 bg-light rounded-3 text-center">
-                        <div class="text-muted small mb-1">Savings (20%)</div>
-                        <div class="fs-4 fw-bold text-success">{{ savings | usd }}</div>
-                    </div>
-                </div>
-            </div>
+        <div class="row g-3 mt-3">
+            {{ ui.stat_tile("Needs (50%)", needs | usd) }}
+            {{ ui.stat_tile("Wants (30%)", wants | usd) }}
+            {{ ui.stat_tile("Savings (20%)", savings | usd, value_class="fs-4 text-success") }}
         </div>
-    </div>
+    {% endcall %}
 
 <!-- 2. Emergency Fund -->
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-            <h4 class="fw-bold d-flex align-items-center">
-                <span class="rule-number">2</span> Emergency Fund
-            </h4>
-            <p class="text-muted">Keep 3–6 months of expenses ready</p>
-            <p class="fs-5 mb-0">
-                Recommended:
-                <strong>{{ emergency_min | usd }}</strong> —
-                <strong>{{ emergency_max | usd }}</strong>
-            </p>
-        </div>
-    </div>
+    {% call ui.rule_card(2, "Emergency Fund", "Keep 3–6 months of expenses ready") %}
+        <p class="fs-5 mb-0">
+            Recommended:
+            <strong>{{ emergency_min | usd }}</strong> —
+            <strong>{{ emergency_max | usd }}</strong>
+        </p>
+    {% endcall %}
 
 <!-- 3. 25x Rule -->
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-            <h4 class="fw-bold d-flex align-items-center">
-                <span class="rule-number">3</span> 25× Retirement Rule
-            </h4>
-            <p class="text-muted">Rough amount you need to retire</p>
-            <p class="fs-4 fw-bold text-primary mb-0">{{ retirement_needed | usd }}</p>
-        </div>
-    </div>
+    {% call ui.rule_card(3, "25× Retirement Rule", "Rough amount you need to retire") %}
+        <p class="fs-4 fw-bold text-primary mb-0">{{ retirement_needed | usd }}</p>
+    {% endcall %}
 
 <!-- 4. Rule of 72 -->
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-            <h4 class="fw-bold d-flex align-items-center">
-                <span class="rule-number">4</span> Rule of 72
-            </h4>
-            <p class="text-muted">How long until your money doubles?</p>
+    {% call ui.rule_card(4, "Rule of 72", "How long until your money doubles?") %}
+        {{ ui.calculator_form("Expected annual return (%)", "rate", "e.g. 8", "Calculate", step="0.1") }}
 
-            <form method="get" class="row g-3 align-items-end">
-                <div class="col-md-5">
-                    <label class="form-label">Expected annual return (%)</label>
-                    <input type="number" step="0.1" name="rate" class="form-control form-control-lg"
-                           placeholder="e.g. 8" value="{{ request.args.get('rate', '') }}">
+        {% if request.args.get('rate') %}
+            {% set rate = request.args.get('rate')|float %}
+            {% if rate > 0 %}
+                <div class="alert alert-success mt-4 mb-0 rounded-3">
+                    Your money will double in approximately <strong>{{ "%.1f"|format(72 / rate) }} years</strong>
                 </div>
-                <div class="col-md-3">
-                    <button class="btn btn-dark btn-lg w-100" type="submit">Calculate</button>
-                </div>
-            </form>
-
-            {% if request.args.get('rate') %}
-                {% set rate = request.args.get('rate')|float %}
-                {% if rate > 0 %}
-                    <div class="alert alert-success mt-4 mb-0 rounded-3">
-                        Your money will double in approximately <strong>{{ "%.1f"|format(72 / rate) }} years</strong>
-                    </div>
-                {% endif %}
             {% endif %}
-        </div>
-    </div>
+        {% endif %}
+    {% endcall %}
 
 <!-- 5. Age Allocation -->
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-            <h4 class="fw-bold d-flex align-items-center">
-                <span class="rule-number">5</span> Age-Based Allocation
-            </h4>
-            <p class="text-muted">Suggested portfolio based on your age</p>
+    {% call ui.rule_card(5, "Age-Based Allocation", "Suggested portfolio based on your age") %}
+        {{ ui.calculator_form("Your Age", "age", "e.g. 25", "Show",
+                              form_class="row g-3 align-items-end mb-4") }}
 
-            <form method="get" class="row g-3 align-items-end mb-4">
-                <div class="col-md-5">
-                    <label class="form-label">Your Age</label>
-                    <input type="number" name="age" class="form-control form-control-lg"
-                           placeholder="e.g. 25" value="{{ request.args.get('age', '') }}">
-                </div>
-                <div class="col-md-3">
-                    <button class="btn btn-dark btn-lg w-100" type="submit">Show</button>
-                </div>
-            </form>
-
-            {% set age = request.args.get('age') %}
-            {% if age %}
-                {% set age = age|int %}
-                <div class="row g-3">
-                    {% if age < 30 %}
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Cash</div><div class="fw-bold fs-5">5%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Stocks</div><div class="fw-bold fs-5">70%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Real Estate</div><div class="fw-bold fs-5">15%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Bonds</div><div class="fw-bold fs-5">10%</div></div></div>
-                    {% elif age < 40 %}
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Cash</div><div class="fw-bold fs-5">5%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Stocks</div><div class="fw-bold fs-5">65%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Real Estate</div><div class="fw-bold fs-5">10%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Bonds</div><div class="fw-bold fs-5">20%</div></div></div>
-                    {% elif age < 50 %}
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Cash</div><div class="fw-bold fs-5">5%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Stocks</div><div class="fw-bold fs-5">55%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Real Estate</div><div class="fw-bold fs-5">12.5%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Bonds</div><div class="fw-bold fs-5">27.5%</div></div></div>
-                    {% else %}
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Cash</div><div class="fw-bold fs-5">10%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Stocks</div><div class="fw-bold fs-5">40%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Real Estate</div><div class="fw-bold fs-5">15%</div></div></div>
-                        <div class="col-6 col-md-3"><div class="p-3 bg-light rounded-3 text-center"><div class="small text-muted">Bonds</div><div class="fw-bold fs-5">35%</div></div></div>
-                    {% endif %}
-                </div>
+        {% set age = request.args.get('age') %}
+        {% if age %}
+            {% set age = age|int %}
+            {% if age < 30 %}
+                {% set allocation = [("Cash", "5%"), ("Stocks", "70%"), ("Real Estate", "15%"), ("Bonds", "10%")] %}
+            {% elif age < 40 %}
+                {% set allocation = [("Cash", "5%"), ("Stocks", "65%"), ("Real Estate", "10%"), ("Bonds", "20%")] %}
+            {% elif age < 50 %}
+                {% set allocation = [("Cash", "5%"), ("Stocks", "55%"), ("Real Estate", "12.5%"), ("Bonds", "27.5%")] %}
+            {% else %}
+                {% set allocation = [("Cash", "10%"), ("Stocks", "40%"), ("Real Estate", "15%"), ("Bonds", "35%")] %}
             {% endif %}
-        </div>
-    </div>
+            {{ ui.allocation_cards(allocation) }}
+        {% endif %}
+    {% endcall %}
 
 {% endblock %}

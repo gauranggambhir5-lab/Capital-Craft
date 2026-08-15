@@ -1,0 +1,155 @@
+{# Shared UI building blocks used across pages. #}
+
+{% macro summary_card(label, value, value_class="") %}
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">{{ label }}</div>
+                <div class="fs-3 fw-bold {{ value_class }}">{{ value | usd }}</div>
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro type_badge(type) %}
+    {% if type == "Income" %}
+        <span class="badge bg-success">Income</span>
+    {% else %}
+        <span class="badge bg-danger">Expense</span>
+    {% endif %}
+{% endmacro %}
+
+{% macro signed_amount(transaction) %}
+    <td class="text-end fw-semibold {% if transaction.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
+        {% if transaction.type == "Income" %}+{% else %}-{% endif %}{{ transaction.amount | usd }}
+    </td>
+{% endmacro %}
+
+{% macro transaction_table(transactions, deletable=false, head_class="") %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead {% if head_class %}class="{{ head_class }}"{% endif %}>
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Category</th>
+                    <th>Description</th>
+                    <th class="text-end">Amount</th>
+                    {% if deletable %}<th class="text-end">Action</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in transactions %}
+                    <tr>
+                        <td>{{ t.date }}</td>
+                        <td>{{ type_badge(t.type) }}</td>
+                        <td>{{ t.category }}</td>
+                        <td>{{ t.description or "-" }}</td>
+                        {{ signed_amount(t) }}
+                        {% if deletable %}
+                            <td class="text-end">
+                                <a href="/delete/{{ t.id }}" class="btn btn-sm btn-outline-danger"
+                                   onclick="return confirm('Delete this transaction?')">Delete</a>
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endmacro %}
+
+{# Centered card wrapper shared by the login, register and reset forms. #}
+{% macro auth_card(title, subtitle="") %}
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow border-0">
+                <div class="card-body p-5">
+                    <h2 class="fw-bold mb-1">{{ title }}</h2>
+                    {% if subtitle %}<p class="text-muted mb-4">{{ subtitle }}</p>{% endif %}
+                    {{ caller() }}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro text_field(name, placeholder, type="text", wrapper_class="mb-3",
+                    required=false, autofocus=false, autocomplete="", step="") %}
+    <div class="{{ wrapper_class }}">
+        <input type="{{ type }}" class="form-control form-control-lg" name="{{ name }}"
+               placeholder="{{ placeholder }}"
+               {% if step %}step="{{ step }}"{% endif %}
+               {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+               {% if autofocus %}autofocus{% endif %}
+               {% if required %}required{% endif %}>
+    </div>
+{% endmacro %}
+
+{% macro labeled_field(label, name, placeholder="", type="text", wrapper_class="mb-3",
+                       required=false, step="") %}
+    <div class="{{ wrapper_class }}">
+        <label class="form-label">{{ label }}</label>
+        <input type="{{ type }}" class="form-control form-control-lg" name="{{ name }}"
+               {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+               {% if step %}step="{{ step }}"{% endif %}
+               {% if required %}required{% endif %}>
+    </div>
+{% endmacro %}
+
+{% macro select_field(label, name, options, wrapper_class="mb-3") %}
+    <div class="{{ wrapper_class }}">
+        <label class="form-label">{{ label }}</label>
+        <select class="form-select form-select-lg" name="{{ name }}" required>
+            <option value="">Select {{ label | lower }}</option>
+            {% for option in options %}
+                <option value="{{ option }}">{{ option }}</option>
+            {% endfor %}
+        </select>
+    </div>
+{% endmacro %}
+
+{% macro stat_tile(label, value, value_class="fs-4", column_class="col-md-4",
+                   label_class="text-muted small mb-1") %}
+    <div class="{{ column_class }}">
+        <div class="p-3 bg-light rounded-3 text-center">
+            <div class="{{ label_class }}">{{ label }}</div>
+            <div class="fw-bold {{ value_class }}">{{ value }}</div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro rule_card(number, title, subtitle="") %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold d-flex align-items-center">
+                <span class="rule-number">{{ number }}</span> {{ title }}
+            </h4>
+            {% if subtitle %}<p class="text-muted">{{ subtitle }}</p>{% endif %}
+            {{ caller() }}
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro allocation_cards(allocation) %}
+    <div class="row g-3">
+        {% for label, percent in allocation %}
+            {{ stat_tile(label, percent, value_class="fs-5", column_class="col-6 col-md-3",
+                         label_class="small text-muted") }}
+        {% endfor %}
+    </div>
+{% endmacro %}
+
+{% macro calculator_form(label, name, placeholder, button, form_class="row g-3 align-items-end", step="") %}
+    <form method="get" class="{{ form_class }}">
+        <div class="col-md-5">
+            <label class="form-label">{{ label }}</label>
+            <input type="number" name="{{ name }}" class="form-control form-control-lg"
+                   placeholder="{{ placeholder }}" value="{{ request.args.get(name, '') }}"
+                   {% if step %}step="{{ step }}"{% endif %}>
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-dark btn-lg w-100" type="submit">{{ button }}</button>
+        </div>
+    </form>
+{% endmacro %}
