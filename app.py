@@ -1,11 +1,17 @@
+import logging
 from collections import defaultdict
 from cs50 import SQL
-from flask import Flask, flash, redirect, render_template, request, session
+from flask import Flask, redirect, render_template, request, session
 from flask_session import Session
+from sqlalchemy.exc import IntegrityError
+from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
-from helpers import apology, login_required
+from helpers import apology, login_required, parse_amount, parse_date
 
 app = Flask(__name__)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # Custom Jinja filter to format values as USD with commas and 2 decimals
 
@@ -14,7 +20,11 @@ def usd(value):
     """Format value as USD with commas."""
     if value is None:
         value = 0
-    return f"${value:,.2f}"
+    try:
+        return f"${float(value):,.2f}"
+    except (TypeError, ValueError):
+        logger.warning("Cannot format value %r as USD", value)
+        return "$--"
 
 
 app.jinja_env.filters["usd"] = usd
@@ -49,10 +59,19 @@ db.execute("""
 """)
 
 # Automatically update existing database schema if security_answer is missing
-try:
+columns = db.execute("SELECT name FROM pragma_table_info('users')")
+if not any(column["name"] == "security_answer" for column in columns):
     db.execute("ALTER TABLE users ADD COLUMN security_answer TEXT NOT NULL DEFAULT 'default'")
-except Exception:
-    pass
+    logger.info("Added missing security_answer column to users table")
+
+
+@app.errorhandler(Exception)
+def handle_exception(error):
+    """Log unhandled exceptions and show an apology instead of a bare stack trace."""
+    if isinstance(error, HTTPException):
+        return apology(error.description or error.name, error.code)
+    logger.exception("Unhandled exception while handling %s", request.path)
+    return apology("Something went wrong, please try again", 500)
 
 
 @app.after_request
@@ -78,8 +97,13 @@ def index():
     monthly_expenses = defaultdict(float)
 
     for t in transactions:
-        month = t["date"][:7]  # Get YYYY-MM
-        amt = float(t["amount"])
+        try:
+            month = t["date"][:7]  # Get YYYY-MM
+            amt = float(t["amount"])
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Skipping malformed transaction %s for user %s",
+                           t.get("id"), session["user_id"])
+            continue
         if t["type"] == "Income":
             income += amt
             monthly_income[month] += amt
@@ -93,7 +117,7 @@ def index():
     expense_data = [monthly_expenses[m] for m in all_months]
 
     # Get recent 5 transactions for summary list
-    recent = sorted(transactions, key=lambda x: x["date"], reverse=True)[:5]
+    recent = sorted(transactions, key=lambda x: x["date"] or "", reverse=True)[:5]
 
     return render_template("index.html",
                            income=income,
@@ -117,7 +141,16 @@ def login():
 
         rows = db.execute("SELECT * FROM users WHERE username = ?", request.form.get("username"))
 
-        if len(rows) != 1 or not check_password_hash(rows[0]["hash"], request.form.get("password")):
+        if len(rows) != 1:
+            return apology("invalid username and/or password", 403)
+
+        try:
+            password_matches = check_password_hash(rows[0]["hash"], request.form.get("password"))
+        except ValueError:
+            logger.exception("Stored password hash for user %s is unreadable", rows[0]["id"])
+            return apology("account password must be reset", 403)
+
+        if not password_matches:
             return apology("invalid username and/or password", 403)
 
         session["user_id"] = rows[0]["id"]
@@ -155,7 +188,8 @@ def register():
         try:
             db.execute("INSERT INTO users (username, hash, security_answer) VALUES (?, ?, ?)",
                        username, hash, security_hash)
-        except Exception:
+        except (IntegrityError, ValueError):
+            # cs50's SQL wrapper reports uniqueness violations as IntegrityError/ValueError
             return apology("username already exists")
 
         return redirect("/login")
@@ -185,11 +219,21 @@ def reset():
         if not user:
             return apology("username does not exist")
 
-        if not check_password_hash(user[0]["security_answer"], security_answer.strip().lower()):
+        try:
+            answer_matches = check_password_hash(user[0]["security_answer"],
+                                                 security_answer.strip().lower())
+        except ValueError:
+            logger.exception("Stored security answer for user %s is unreadable", user[0]["id"])
+            return apology("security answer cannot be verified for this account", 403)
+
+        if not answer_matches:
             return apology("incorrect security answer", 403)
 
         hash = generate_password_hash(password)
-        db.execute("UPDATE users SET hash = ? WHERE id = ?", hash, user[0]["id"])
+        updated = db.execute("UPDATE users SET hash = ? WHERE id = ?", hash, user[0]["id"])
+        if not updated:
+            logger.error("Password reset updated no rows for user %s", user[0]["id"])
+            return apology("could not reset password, please try again", 500)
 
         return redirect("/login")
 
@@ -202,8 +246,17 @@ def delete_account():
     """Delete user account and all associated transactions"""
     user_id = session["user_id"]
 
-    db.execute("DELETE FROM transactions WHERE user_id = ?", user_id)
-    db.execute("DELETE FROM users WHERE id = ?", user_id)
+    # Both deletions must succeed together, otherwise transactions would be
+    # orphaned or removed from an account that still exists.
+    db.execute("BEGIN")
+    try:
+        db.execute("DELETE FROM transactions WHERE user_id = ?", user_id)
+        db.execute("DELETE FROM users WHERE id = ?", user_id)
+        db.execute("COMMIT")
+    except Exception:
+        db.execute("ROLLBACK")
+        logger.exception("Failed to delete account %s", user_id)
+        return apology("could not delete account, please try again", 500)
 
     session.clear()
     return redirect("/register")
@@ -222,12 +275,14 @@ def add():
         if not type or not category or not amount or not date:
             return apology("Please fill all required fields")
 
+        if type not in ("Income", "Expense"):
+            return apology("Type must be Income or Expense")
+
         try:
-            amount = float(amount)
-            if amount <= 0:
-                return apology("Amount must be positive")
-        except ValueError:
-            return apology("Invalid amount")
+            amount = parse_amount(amount)
+            date = parse_date(date)
+        except ValueError as error:
+            return apology(str(error))
 
         db.execute(
             "INSERT INTO transactions (user_id, type, category, amount, description, date) VALUES (?, ?, ?, ?, ?, ?)",
@@ -252,7 +307,10 @@ def history():
 @app.route("/delete/<int:id>")
 @login_required
 def delete(id):
-    db.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?", id, session["user_id"])
+    deleted = db.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?",
+                         id, session["user_id"])
+    if not deleted:
+        return apology("transaction not found", 404)
     return redirect("/history")
 
 
@@ -266,10 +324,16 @@ def rules():
     income = 0
     expenses = 0
     for t in transactions:
+        try:
+            amt = float(t["amount"])
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Skipping malformed transaction %s for user %s",
+                           t.get("id"), session["user_id"])
+            continue
         if t["type"] == "Income":
-            income += t["amount"]
+            income += amt
         else:
-            expenses += t["amount"]
+            expenses += amt
 
     needs = income * 0.50
     wants = income * 0.30
