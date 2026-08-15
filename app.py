@@ -1,9 +1,26 @@
+import os
+import secrets
 from collections import defaultdict
+from datetime import timedelta
+
 from cs50 import SQL
-from flask import Flask, flash, redirect, render_template, request, session
+from flask import Flask, redirect, render_template, request, session
 from flask_session import Session
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.security import check_password_hash, generate_password_hash
-from helpers import apology, login_required
+
+from helpers import (
+    RateLimiter,
+    apology,
+    login_required,
+    validate_password,
+    validate_security_answer,
+    validate_transaction,
+    validate_username,
+)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATABASE_PATH = os.environ.get("DATABASE_PATH", os.path.join(BASE_DIR, "capital.db"))
 
 app = Flask(__name__)
 
@@ -19,11 +36,27 @@ def usd(value):
 
 app.jinja_env.filters["usd"] = usd
 
+# A stable SECRET_KEY keeps session cookies signed across restarts; a random
+# fallback keeps development runs working without leaving a key in the repo.
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
 app.config["SESSION_PERMANENT"] = False
 app.config["SESSION_TYPE"] = "filesystem"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("SESSION_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 Session(app)
+csrf = CSRFProtect(app)
 
-db = SQL("sqlite:///capital.db")
+login_limiter = RateLimiter()
+reset_limiter = RateLimiter()
+
+if not os.path.exists(DATABASE_PATH):
+    open(DATABASE_PATH, "a").close()
+
+db = SQL(f"sqlite:///{DATABASE_PATH}")
 
 # Create tables
 db.execute("""
@@ -55,12 +88,33 @@ except Exception:
     pass
 
 
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "font-src 'self' https://cdn.jsdelivr.net; "
+    "img-src 'self' data:; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'"
+)
+
+
 @app.after_request
 def after_request(response):
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    response.headers["Expires"] = 0
+    response.headers["Expires"] = "0"
     response.headers["Pragma"] = "no-cache"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
     return response
+
+
+@app.errorhandler(CSRFError)
+def handle_csrf_error(error):
+    return apology("request could not be verified, please try again", 400)
 
 
 @app.route("/")
@@ -110,16 +164,25 @@ def login():
     session.clear()
 
     if request.method == "POST":
-        if not request.form.get("username"):
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+
+        if not username:
             return apology("must provide username", 403)
-        if not request.form.get("password"):
+        if not password:
             return apology("must provide password", 403)
 
-        rows = db.execute("SELECT * FROM users WHERE username = ?", request.form.get("username"))
+        limiter_key = f"{request.remote_addr}:{username.lower()}"
+        if login_limiter.is_locked(limiter_key):
+            return apology("too many failed attempts, try again later", 429)
 
-        if len(rows) != 1 or not check_password_hash(rows[0]["hash"], request.form.get("password")):
+        rows = db.execute("SELECT * FROM users WHERE username = ?", username)
+
+        if len(rows) != 1 or not check_password_hash(rows[0]["hash"], password):
+            login_limiter.record_failure(limiter_key)
             return apology("invalid username and/or password", 403)
 
+        login_limiter.reset(limiter_key)
         session["user_id"] = rows[0]["id"]
         return redirect("/")
 
@@ -135,22 +198,20 @@ def logout():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
-        username = request.form.get("username")
-        password = request.form.get("password")
-        confirmation = request.form.get("confirmation")
-        security_answer = request.form.get("security_answer")
+        username, error = validate_username(request.form.get("username"))
+        if error:
+            return apology(error)
 
-        if not username:
-            return apology("must provide username")
-        if not password:
-            return apology("must provide password")
-        if password != confirmation:
-            return apology("passwords do not match")
-        if not security_answer:
-            return apology("must provide security answer")
+        password, error = validate_password(request.form.get("password"), request.form.get("confirmation"))
+        if error:
+            return apology(error)
+
+        security_answer, error = validate_security_answer(request.form.get("security_answer"))
+        if error:
+            return apology(error)
 
         hash = generate_password_hash(password)
-        security_hash = generate_password_hash(security_answer.strip().lower())
+        security_hash = generate_password_hash(security_answer)
 
         try:
             db.execute("INSERT INTO users (username, hash, security_answer) VALUES (?, ?, ?)",
@@ -167,27 +228,31 @@ def register():
 def reset():
     """Allow user to reset password using security answer verification"""
     if request.method == "POST":
-        username = request.form.get("username")
-        security_answer = request.form.get("security_answer")
-        password = request.form.get("password")
-        confirmation = request.form.get("confirmation")
-
+        username = (request.form.get("username") or "").strip()
         if not username:
             return apology("must provide username")
-        if not security_answer:
-            return apology("must provide security answer")
-        if not password:
-            return apology("must provide new password")
-        if password != confirmation:
-            return apology("passwords do not match")
+
+        security_answer, error = validate_security_answer(request.form.get("security_answer"))
+        if error:
+            return apology(error)
+
+        password, error = validate_password(request.form.get("password"), request.form.get("confirmation"))
+        if error:
+            return apology(error)
+
+        limiter_key = f"{request.remote_addr}:{username.lower()}"
+        if reset_limiter.is_locked(limiter_key):
+            return apology("too many failed attempts, try again later", 429)
 
         user = db.execute("SELECT * FROM users WHERE username = ?", username)
-        if not user:
-            return apology("username does not exist")
 
-        if not check_password_hash(user[0]["security_answer"], security_answer.strip().lower()):
-            return apology("incorrect security answer", 403)
+        # A single generic error for both an unknown username and a wrong
+        # answer avoids confirming which accounts exist.
+        if not user or not check_password_hash(user[0]["security_answer"], security_answer):
+            reset_limiter.record_failure(limiter_key)
+            return apology("invalid username and/or security answer", 403)
 
+        reset_limiter.reset(limiter_key)
         hash = generate_password_hash(password)
         db.execute("UPDATE users SET hash = ? WHERE id = ?", hash, user[0]["id"])
 
@@ -213,21 +278,17 @@ def delete_account():
 @login_required
 def add():
     if request.method == "POST":
-        type = request.form.get("type")
-        category = request.form.get("category")
-        amount = request.form.get("amount")
-        description = request.form.get("description")
-        date = request.form.get("date")
+        values, error = validate_transaction(
+            request.form.get("type"),
+            request.form.get("category"),
+            request.form.get("amount"),
+            request.form.get("description"),
+            request.form.get("date"),
+        )
+        if error:
+            return apology(error)
 
-        if not type or not category or not amount or not date:
-            return apology("Please fill all required fields")
-
-        try:
-            amount = float(amount)
-            if amount <= 0:
-                return apology("Amount must be positive")
-        except ValueError:
-            return apology("Invalid amount")
+        type, category, amount, description, date = values
 
         db.execute(
             "INSERT INTO transactions (user_id, type, category, amount, description, date) VALUES (?, ?, ?, ?, ?, ?)",
@@ -249,7 +310,7 @@ def history():
     return render_template("history.html", transactions=transactions)
 
 
-@app.route("/delete/<int:id>")
+@app.route("/delete/<int:id>", methods=["POST"])
 @login_required
 def delete(id):
     db.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?", id, session["user_id"])

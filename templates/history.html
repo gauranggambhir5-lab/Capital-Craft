@@ -41,8 +41,11 @@
                                     {% if t.type == "Income" %}+{% else %}-{% endif %}{{ t.amount | usd }}
                                 </td>
                                 <td class="text-end">
-                                    <a href="/delete/{{ t.id }}" class="btn btn-sm btn-outline-danger"
-                                       onclick="return confirm('Delete this transaction?')">Delete</a>
+                                    <form action="/delete/{{ t.id }}" method="post" class="d-inline m-0"
+                                          onsubmit="return confirm('Delete this transaction?')">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                    </form>
                                 </td>
                             </tr>
                         {% endfor %}

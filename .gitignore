@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local database and Flask server-side session files must never be committed
+*.db
+flask_session/
+
+.env
+.DS_Store

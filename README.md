@@ -55,3 +55,25 @@ project/
     ├── register.html
     ├── reset.html
     └── rules.html
+```
+
+---
+
+## Running Locally
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Signs session cookies; keep it secret and stable across restarts.
+export SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+# Set this when serving over HTTPS so the session cookie is Secure-only.
+# export SESSION_COOKIE_SECURE=true
+
+flask run
+```
+
+`capital.db` is created automatically on first run and is intentionally not
+committed, since it holds user password hashes and personal transaction data.
+Override its location with the `DATABASE_PATH` environment variable.

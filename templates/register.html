@@ -13,6 +13,7 @@
                     <p class="text-muted mb-4">Start crafting your capital today</p>
 
                     <form action="/register" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="mb-3">
                             <input autocomplete="off" autofocus class="form-control form-control-lg" name="username" placeholder="Username" type="text" required>
                         </div>
