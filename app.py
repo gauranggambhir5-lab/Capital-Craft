@@ -1,21 +1,18 @@
-from collections import defaultdict
 from cs50 import SQL
-from flask import Flask, flash, redirect, render_template, request, session
+from flask import Flask, redirect, render_template, request, session
 from flask_session import Session
 from werkzeug.security import check_password_hash, generate_password_hash
-from helpers import apology, login_required
+from helpers import (
+    apology,
+    fetch_transactions,
+    login_required,
+    missing_field,
+    normalize_answer,
+    summarize,
+    usd,
+)
 
 app = Flask(__name__)
-
-# Custom Jinja filter to format values as USD with commas and 2 decimals
-
-
-def usd(value):
-    """Format value as USD with commas."""
-    if value is None:
-        value = 0
-    return f"${value:,.2f}"
-
 
 app.jinja_env.filters["usd"] = usd
 
@@ -66,43 +63,20 @@ def after_request(response):
 @app.route("/")
 @login_required
 def index():
-    transactions = db.execute(
-        "SELECT * FROM transactions WHERE user_id = ? ORDER BY date ASC",
-        session["user_id"]
-    )
-
-    income = 0
-    expenses = 0
-
-    monthly_income = defaultdict(float)
-    monthly_expenses = defaultdict(float)
-
-    for t in transactions:
-        month = t["date"][:7]  # Get YYYY-MM
-        amt = float(t["amount"])
-        if t["type"] == "Income":
-            income += amt
-            monthly_income[month] += amt
-        else:
-            expenses += amt
-            monthly_expenses[month] += amt
-
-    # Prepare labels and dataset arrays for Chart.js
-    all_months = sorted(list(set(list(monthly_income.keys()) + list(monthly_expenses.keys()))))
-    income_data = [monthly_income[m] for m in all_months]
-    expense_data = [monthly_expenses[m] for m in all_months]
+    transactions = fetch_transactions(db, session["user_id"])
+    summary = summarize(transactions)
 
     # Get recent 5 transactions for summary list
     recent = sorted(transactions, key=lambda x: x["date"], reverse=True)[:5]
 
     return render_template("index.html",
-                           income=income,
-                           expenses=expenses,
-                           balance=income - expenses,
+                           income=summary.income,
+                           expenses=summary.expenses,
+                           balance=summary.balance,
                            recent=recent,
-                           months=all_months,
-                           income_data=income_data,
-                           expense_data=expense_data)
+                           months=summary.months,
+                           income_data=summary.income_data,
+                           expense_data=summary.expense_data)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -110,10 +84,12 @@ def login():
     session.clear()
 
     if request.method == "POST":
-        if not request.form.get("username"):
-            return apology("must provide username", 403)
-        if not request.form.get("password"):
-            return apology("must provide password", 403)
+        error = missing_field(request.form, [
+            ("username", "must provide username"),
+            ("password", "must provide password"),
+        ], 403)
+        if error:
+            return error
 
         rows = db.execute("SELECT * FROM users WHERE username = ?", request.form.get("username"))
 
@@ -140,17 +116,20 @@ def register():
         confirmation = request.form.get("confirmation")
         security_answer = request.form.get("security_answer")
 
-        if not username:
-            return apology("must provide username")
-        if not password:
-            return apology("must provide password")
+        error = missing_field(request.form, [
+            ("username", "must provide username"),
+            ("password", "must provide password"),
+        ])
+        if error:
+            return error
         if password != confirmation:
             return apology("passwords do not match")
-        if not security_answer:
-            return apology("must provide security answer")
+        error = missing_field(request.form, [("security_answer", "must provide security answer")])
+        if error:
+            return error
 
         hash = generate_password_hash(password)
-        security_hash = generate_password_hash(security_answer.strip().lower())
+        security_hash = generate_password_hash(normalize_answer(security_answer))
 
         try:
             db.execute("INSERT INTO users (username, hash, security_answer) VALUES (?, ?, ?)",
@@ -172,12 +151,13 @@ def reset():
         password = request.form.get("password")
         confirmation = request.form.get("confirmation")
 
-        if not username:
-            return apology("must provide username")
-        if not security_answer:
-            return apology("must provide security answer")
-        if not password:
-            return apology("must provide new password")
+        error = missing_field(request.form, [
+            ("username", "must provide username"),
+            ("security_answer", "must provide security answer"),
+            ("password", "must provide new password"),
+        ])
+        if error:
+            return error
         if password != confirmation:
             return apology("passwords do not match")
 
@@ -185,7 +165,7 @@ def reset():
         if not user:
             return apology("username does not exist")
 
-        if not check_password_hash(user[0]["security_answer"], security_answer.strip().lower()):
+        if not check_password_hash(user[0]["security_answer"], normalize_answer(security_answer)):
             return apology("incorrect security answer", 403)
 
         hash = generate_password_hash(password)
@@ -219,8 +199,12 @@ def add():
         description = request.form.get("description")
         date = request.form.get("date")
 
-        if not type or not category or not amount or not date:
-            return apology("Please fill all required fields")
+        error = missing_field(request.form, [
+            (field, "Please fill all required fields")
+            for field in ("type", "category", "amount", "date")
+        ])
+        if error:
+            return error
 
         try:
             amount = float(amount)
@@ -242,10 +226,7 @@ def add():
 @app.route("/history")
 @login_required
 def history():
-    transactions = db.execute(
-        "SELECT * FROM transactions WHERE user_id = ? ORDER BY date DESC",
-        session["user_id"]
-    )
+    transactions = fetch_transactions(db, session["user_id"], order="DESC")
     return render_template("history.html", transactions=transactions)
 
 
@@ -259,17 +240,9 @@ def delete(id):
 @app.route("/rules", methods=["GET", "POST"])
 @login_required
 def rules():
-    transactions = db.execute(
-        "SELECT * FROM transactions WHERE user_id = ?", session["user_id"]
-    )
-
-    income = 0
-    expenses = 0
-    for t in transactions:
-        if t["type"] == "Income":
-            income += t["amount"]
-        else:
-            expenses += t["amount"]
+    summary = summarize(fetch_transactions(db, session["user_id"]))
+    income = summary.income
+    expenses = summary.expenses
 
     needs = income * 0.50
     wants = income * 0.30
@@ -281,7 +254,7 @@ def rules():
     return render_template("rules.html",
                            income=income,
                            expenses=expenses,
-                           balance=income - expenses,
+                           balance=summary.balance,
                            needs=needs,
                            wants=wants,
                            savings=savings,

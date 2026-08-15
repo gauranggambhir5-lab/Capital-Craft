@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% import "macros.html" as ui %}
 
 {% block title %}
     | Dashboard
@@ -14,30 +15,9 @@
     </div>
 
     <div class="row g-4 mb-4">
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Total Income</div>
-                    <div class="fs-3 fw-bold text-success">{{ income | usd }}</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Total Expenses</div>
-                    <div class="fs-3 fw-bold text-danger">{{ expenses | usd }}</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Current Balance</div>
-                    <div class="fs-3 fw-bold">{{ balance | usd }}</div>
-                </div>
-            </div>
-        </div>
+        {{ ui.summary_card("Total Income", income, "text-success") }}
+        {{ ui.summary_card("Total Expenses", expenses, "text-danger") }}
+        {{ ui.summary_card("Current Balance", balance) }}
     </div>
 
 <!-- MONTHLY TRENDS GRAPH -->
@@ -95,38 +75,7 @@
         </div>
         <div class="card-body p-0">
             {% if recent %}
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0">
-                        <thead>
-                            <tr>
-                                <th>Date</th>
-                                <th>Type</th>
-                                <th>Category</th>
-                                <th>Description</th>
-                                <th class="text-end">Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for t in recent %}
-                                <tr>
-                                    <td>{{ t.date }}</td>
-                                    <td>
-                                        {% if t.type == "Income" %}
-                                            <span class="badge bg-success">Income</span>
-                                        {% else %}
-                                            <span class="badge bg-danger">Expense</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>{{ t.category }}</td>
-                                    <td>{{ t.description or "-" }}</td>
-                                    <td class="text-end fw-semibold {% if t.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
-                                        {% if t.type == "Income" %}+{% else %}-{% endif %}{{ t.amount | usd }}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+                {{ ui.transaction_table(recent) }}
             {% else %}
                 <div class="text-center py-5 text-muted">
                     No transactions yet. <a href="/add">Add one</a>

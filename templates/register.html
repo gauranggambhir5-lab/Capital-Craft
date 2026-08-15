@@ -1,41 +1,27 @@
 {% extends "layout.html" %}
+{% import "macros.html" as ui %}
 
 {% block title %}
     | Register
 {% endblock %}
 
 {% block main %}
-    <div class="row justify-content-center">
-        <div class="col-md-5">
-            <div class="card shadow border-0">
-                <div class="card-body p-5">
-                    <h2 class="fw-bold mb-1">Create Account</h2>
-                    <p class="text-muted mb-4">Start crafting your capital today</p>
+    {% call ui.auth_card("Create Account", "Start crafting your capital today") %}
+        <form action="/register" method="post">
+            {{ ui.text_field("username", "Username", autofocus=true, autocomplete="off", required=true) }}
+            {{ ui.text_field("password", "Password", type="password", required=true) }}
+            {{ ui.text_field("confirmation", "Confirm Password", type="password", required=true) }}
 
-                    <form action="/register" method="post">
-                        <div class="mb-3">
-                            <input autocomplete="off" autofocus class="form-control form-control-lg" name="username" placeholder="Username" type="text" required>
-                        </div>
-                        <div class="mb-3">
-                            <input class="form-control form-control-lg" name="password" placeholder="Password" type="password" required>
-                        </div>
-                        <div class="mb-3">
-                            <input class="form-control form-control-lg" name="confirmation" placeholder="Confirm Password" type="password" required>
-                        </div>
-
-                        <div class="mb-4">
-                            <label class="form-label text-muted small fw-semibold">Security Question (for password resets)</label>
-                            <input class="form-control form-control-lg" name="security_answer" placeholder="What is your pet's or first school's name?" type="text" required>
-                        </div>
-
-                        <button class="btn btn-dark btn-lg w-100" type="submit">Register</button>
-                    </form>
-
-                    <p class="text-center mt-4 mb-0">
-                        Already have an account? <a href="/login" class="fw-semibold">Log in</a>
-                    </p>
-                </div>
+            <div class="mb-4">
+                <label class="form-label text-muted small fw-semibold">Security Question (for password resets)</label>
+                <input class="form-control form-control-lg" name="security_answer" placeholder="What is your pet's or first school's name?" type="text" required>
             </div>
-        </div>
-    </div>
+
+            <button class="btn btn-dark btn-lg w-100" type="submit">Register</button>
+        </form>
+
+        <p class="text-center mt-4 mb-0">
+            Already have an account? <a href="/login" class="fw-semibold">Log in</a>
+        </p>
+    {% endcall %}
 {% endblock %}
