@@ -13,6 +13,7 @@
                     <p class="text-muted mb-4">Login to Capital Craft</p>
 
                     <form action="/login" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="mb-3">
                             <input type="text" class="form-control form-control-lg" name="username" placeholder="Username" autofocus>
                         </div>
